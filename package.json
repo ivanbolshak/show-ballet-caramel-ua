@@ -1,0 +1,31 @@
+{
+  "name": "caramel",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "db:migrate": "mkdir -p data && dbmate --migrations-dir ./migrations --no-dump-schema up",
+    "dev": "npm run db:migrate && next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "better-sqlite3": "13.0.3",
+    "next": "16.3.8",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.19.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "dbmate": "2.36.0",
+    "typescript": "6.0.3",
+    "vitest": "5.0.3"
+  }
+}

@@ -8,3 +8,10 @@ dist/
 .claude/settings.local.json
 .idea/
 .vscode/
+data/
+*.db
+*.db-wal
+*.db-shm
+coverage/
+*.tsbuildinfo
+.env.r2-drill
