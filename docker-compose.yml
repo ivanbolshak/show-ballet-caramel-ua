@@ -1,0 +1,27 @@
+# Продовий Compose для Contabo VPS. Секції build тут немає навмисно:
+# образ лише стягується з GHCR (docker compose pull && docker compose up -d).
+name: caramel
+
+services:
+  app:
+    image: ${CARAMEL_IMAGE:?задай CARAMEL_IMAGE, напр. ghcr.io/<owner>/caramel}:${IMAGE_TAG:-main}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: sqlite:/data/caramel.db
+    volumes:
+      - caramel-data:/data
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  caramel-data:

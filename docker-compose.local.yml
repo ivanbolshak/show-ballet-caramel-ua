@@ -1,0 +1,34 @@
+# Локальний override: продовий образ збирається на машині розробника,
+# а замість R2 працює S3-емулятор versitygw (MinIO більше не публікує образи).
+#   make prod-local       — запуск
+#   make restore-drill    — бекап → знищення volume → restore
+services:
+  app:
+    build: .
+    environment:
+      LITESTREAM_BUCKET: caramel-backups
+      LITESTREAM_PATH: ${DRILL_PATH:-local/caramel}
+      LITESTREAM_ENDPOINT: http://s3:7070
+      LITESTREAM_REGION: us-east-1
+      LITESTREAM_ACCESS_KEY_ID: local-access
+      LITESTREAM_SECRET_ACCESS_KEY: local-secret-not-for-prod
+      # Локально порожня БД на першому старті — норма. Drill задає 0 явно.
+      ALLOW_EMPTY_DB: ${ALLOW_EMPTY_DB:-1}
+    depends_on:
+      s3:
+        condition: service_healthy
+
+  s3:
+    image: versity/versitygw:v1.8.0
+    # Бакет у posix-бекенді — це підтека кореня, тож створюємо її перед стартом.
+    entrypoint: ["sh", "-c", "mkdir -p /gw/caramel-backups && exec versitygw --access local-access --secret local-secret-not-for-prod --port :7070 posix /gw"]
+    volumes:
+      - s3-data:/gw
+    healthcheck:
+      test: ["CMD-SHELL", "wget -S -O /dev/null http://127.0.0.1:7070/ 2>&1 | grep -q 'HTTP/'"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  s3-data:

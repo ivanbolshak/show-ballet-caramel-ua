@@ -1,0 +1,11 @@
+# Лише для scripts/restore-drill.sh --target r2: справжній R2, префікс dev/.
+# Ключі в .env.r2-drill (gitignored). LITESTREAM_PATH передає скрипт після перевірки префікса.
+services:
+  app:
+    build: .
+    env_file:
+      - path: .env.r2-drill
+        required: true
+    environment:
+      LITESTREAM_PATH: ${DRILL_PATH:?запускай через scripts/restore-drill.sh}
+      ALLOW_EMPTY_DB: ${ALLOW_EMPTY_DB:-0}
