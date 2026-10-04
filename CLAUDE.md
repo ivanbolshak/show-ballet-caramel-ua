@@ -1,37 +1,53 @@
 # Caramel — сайт шоу-балету
 
 Сайт шоу-балету. Перша фіча — заявка на замовлення виступу (див. `SPEC.md`).
-Розробник один, патерн — Layered: межі проходять між шарами, а не між контекстами.
+Розробник один. Патерн — Clean: залежності спрямовані всередину, до `domain`.
 
 ## Стек
 
-Node 24 · TypeScript · Fastify (бекенд) · Next.js (фронтенд) · Postgres 18 ·
-S3-сумісне сховище (MinIO локально, Cloudflare R2 у проді) через AWS SDK v3.
+Node 24 · TypeScript · Next.js full-stack (сторінки + route handlers, окремого бекенду немає) ·
+SQLite (better-sqlite3, WAL, лише STRICT-таблиці) · міграції dbmate · бекап Litestream → Cloudflare R2 ·
+Docker Compose на Contabo VPS · npm · Vitest. Чому так — `docs/adr/0002-nextjs-sqlite-clean.md`.
 
-## Шари бекенду і dependency rule
+## Шари і dependency rule
 
-→ `.claude/rules/backend-layers.md` (активується на `backend/**/*.ts`)
+→ `.claude/rules/clean-layers.md` (активується на `src/**`). Правило перевіряє `tests/architecture.test.ts`:
+порушення валить `make test`.
 
 ## Команди
 
-- `make dev` — запустити бекенд і фронтенд у режимі розробки.
-- `make test` — запустити всі тести.
+- `make dev` — міграції dbmate до `./data/caramel.db` і `next dev` на :3000.
+- `make test` — усі тести (Vitest).
+- `make build` — продакшн-збірка Next.
+- `make prod-local` — продовий образ локально, з S3-емулятором замість R2.
+- `make restore-drill` — бекап → знищення volume → restore (`TARGET=local` або `TARGET=r2`).
 
-Обидві команди зараз падають без `PM=<менеджер>` (напр. `make dev PM=...`), бо пакетний менеджер не обрано. Не підставляй менеджер сам, а запитай.
+Деплой — `docs/runbook-deploy.md`. Образ збирає CI, на VPS лише `pull` і `up -d`.
 
 ## Правила
 
 - Секрети лише в `.env` (не комітиться). Шаблон — `.env.example`.
-- Значення з оточення читаються в одному місці на початку запуску, а не розкидані по коду.
+- Значення з оточення читаються в одному місці (`src/infrastructure/config.ts`), а не розкидані по коду.
 - Рішення, що змінюють архітектуру, фіксуються в `docs/adr/`.
 - `.env.example` не редагувати з сесії: запис блокує правило `Edit(.env.*)` з user-рівня. Файл створює й змінює користувач вручну. Просто скажи, що додати.
+- Кожна нова таблиця — `STRICT`. Тест `tests/infrastructure/sqlite.test.ts` падає на нестрогій таблиці.
+- Міграції лише через dbmate (`migrations/*.sql`, `-- migrate:up` / `-- migrate:down`). Застосунок схему не створює.
+- SQLite — один процес-записувач. Не масштабувати `app` за межі однієї репліки й не запускати два середовища з одним `LITESTREAM_PATH`.
 
 ## Відкриті рішення (не вигадувати, запитати)
 
-- Пакетний менеджер: не знаю, потрібне рішення.
-- Тестовий фреймворк: не знаю, потрібне рішення.
 - Лінтер і форматер: не знаю, потрібне рішення.
-- Інструмент міграцій і доступ до БД (ORM чи SQL-білдер): не знаю, потрібне рішення.
-- Структура репозиторію (workspaces чи дві окремі теки): не знаю, потрібне рішення.
+- Доступ до БД поверх better-sqlite3 (ORM, SQL-білдер чи сирий SQL): не знаю, потрібне рішення.
+- Автентифікація адмінки: не знаю, потрібне рішення.
+- Домен, reverse proxy і TLS (Caddy чи Cloudflare Tunnel): не знаю, потрібне рішення.
+- Сховище файлів сайту (порт FileStorage, R2): з'явиться разом із фічею, якій потрібні файли.
 
-Повний перелік відкритих рішень (CORS чи проксі, локальний запуск Postgres і MinIO, автентифікація адмінки, деплой) — у `docs/adr/0001-initial-setup.md`.
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

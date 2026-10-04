@@ -1,51 +1,75 @@
 # ARCHITECTURE
 
-Патерн — Layered. Розробник один, фіч поки немає, тому межі проходять між шарами, а не між контекстами.
+Патерн — Clean. Один Next.js-застосунок, який рендерить сторінки й обробляє API в route handlers. Залежності спрямовані всередину, до `domain`. Рішення та їхні причини — `docs/adr/0002-nextjs-sqlite-clean.md`.
 
 ## Компоненти
 
 ```
 Браузер
-   │
+   │ HTTP (127.0.0.1:3000 на VPS; проксі/TLS — відкрите рішення)
    ▼
-Next.js (frontend) ──HTTP──▶ Fastify (backend) ──▶ Postgres 18
-                                    │
-                                    └──AWS SDK v3──▶ S3-сумісне сховище
-                                                     (MinIO локально, R2 у проді)
+┌──────────────── контейнер app ─────────────────────────────┐
+│ litestream replicate -exec "node server.js"   (PID 1)      │
+│    │                                                        │
+│    ├─ Next.js: src/app → composition → application          │
+│    │                         └→ infrastructure ─┐           │
+│    │                                            ▼           │
+│    │                              /data/caramel.db (WAL)    │
+│    └────── читає WAL ──────────────────────────┘            │
+└────────────────────────────┬────────────────────────────────┘
+                             │ S3 API
+                             ▼
+                Cloudflare R2  (префікс prod/…; локально — S3-емулятор)
 ```
 
-Як саме Next.js звертається до Fastify (прямий виклик із CORS чи проксі): не знаю, потрібне рішення.
-
-## Шари бекенду
+## Шари
 
 ```
-http  →  service  →  repository  →  db
-                  →  storage      →  S3
+app  →  composition  →  infrastructure  →  application  →  domain
+                     ↘──────────────────↗
 ```
 
-- **http** — маршрути Fastify, валідація входу, мапінг помилок у HTTP-статуси.
-- **service** — бізнес-логіка й транзакційні межі.
-- **repository** — SQL і мапінг рядків у типи.
-- **storage** — обгортка над AWS SDK v3.
-- **shared** — типи та помилки, що не залежать від шарів.
+- **domain** — сутності й правила. Нічого не імпортує ззовні.
+- **application** — use cases і порти (інтерфейси на кшталт `HealthProbe`). Знає лише `domain`.
+- **infrastructure** — адаптери портів: SQLite (`better-sqlite3`), конфіг з env.
+- **composition** — збирає адаптери й use cases. Єдине місце, яке знає про всі шари.
+- **app** — Next.js: сторінки й route handlers. Імпортує лише `composition`.
 
-Dependency rule: залежності йдуть лише вниз; `http` знає лише `service`; `repository` і `storage` не знають один про одного. Повне формулювання — у `CLAUDE.md`.
+Правило з переліком дозволених імпортів — `.claude/rules/clean-layers.md`, перевірка — `tests/architecture.test.ts`.
 
-## Потік запиту
+## Потік запиту (на прикладі `GET /api/health`)
 
-1. `http` приймає запит і валідує вхід.
-2. `service` виконує правило, відкриваючи транзакцію за потреби.
-3. `repository` читає або пише в Postgres. `storage` працює з файлами.
-4. `service` повертає результат, `http` перетворює його на відповідь.
+1. `src/app/api/health/route.ts` викликає `container().checkHealth()`.
+2. `composition` збирає `SqliteHealthProbe` над спільним з'єднанням і передає його use case `checkHealth`.
+3. `application/health/check-health.ts` питає порт `HealthProbe`, а вийняток перетворює на `db: 'down'`.
+4. `infrastructure/sqlite` виконує `SELECT 1` і перевіряє `journal_mode=wal`.
+5. Route віддає 200 або 503. Причина збою йде в лог, а не у відповідь.
+
+## Дані
+
+- Один файл SQLite: локально `./data/caramel.db`, у контейнері `/data/caramel.db` на named volume.
+- Схему веде лише dbmate (`migrations/*.sql`). Застосунок відкриває файл з `fileMustExist` і схему не створює.
+- Усі таблиці `STRICT`.
+- Старт контейнера: restore з R2, якщо файлу немає → відмова, якщо бекапу теж немає і не задано `ALLOW_EMPTY_DB=1` → `dbmate up` → застосунок під Litestream.
 
 ## Структура тек
 
-Фактичну структуру репозиторію (workspaces чи дві окремі теки) ще не вирішено: не знаю, потрібне рішення. Усередині бекенду теки відповідають шарам: `http/`, `service/`, `repository/`, `storage/`, `shared/`.
+```
+src/
+  app/              Next.js (сторінки, route handlers)
+  domain/
+  application/      use cases, ports/
+  infrastructure/   config.ts, sqlite/
+  composition/      container.ts
+migrations/         dbmate
+tests/              application/, infrastructure/, app/, architecture.test.ts
+docker/             entrypoint.sh
+scripts/            restore-drill.sh
+```
 
 ## Не визначено
 
-- Автентифікація адмінської частини: не знаю, потрібне рішення.
-- Інструмент міграцій: не знаю, потрібне рішення.
-- Деплой фронтенду й бекенду: не знаю, потрібне рішення.
-
-Прийняті рішення — в `docs/adr/`.
+- Автентифікація адмінки.
+- Домен, reverse proxy і TLS.
+- Доступ до БД поверх драйвера (ORM, білдер чи сирий SQL).
+- Сховище файлів сайту.
