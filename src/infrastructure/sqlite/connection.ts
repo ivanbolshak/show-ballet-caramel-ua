@@ -29,3 +29,8 @@ export function sharedDatabase(path: string): Db {
   }
   return db;
 }
+
+export function closeSharedDatabase(path: string): void {
+  registry.__caramelDb?.get(path)?.close();
+  registry.__caramelDb?.delete(path);
+}

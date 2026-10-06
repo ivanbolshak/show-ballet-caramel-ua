@@ -1,5 +1,5 @@
 import { checkHealth, type HealthReport } from '@/application/health/check-health';
-import { loadConfig, type Env } from '@/infrastructure/config';
+import { startupConfig } from '@/composition/startup';
 import { sharedDatabase } from '@/infrastructure/sqlite/connection';
 import { SqliteHealthProbe } from '@/infrastructure/sqlite/sqlite-health-probe';
 
@@ -7,13 +7,12 @@ export type Container = {
   checkHealth(): HealthReport;
 };
 
-// Збирається ліниво на кожен виклик: next build не відкриває БД,
-// а помилка конфігурації стає 503 у health, а не падінням процесу.
-export function container(env?: Env): Container {
+// Збирає use case з адаптерами на кожен виклик. Це дешево: нові тут лише легкі об'єкти,
+// з'єднання з БД береться з кешу sharedDatabase, а конфіг з того, що перевірено на старті.
+// Недоступна БД дає db: 'down' (503). Помилка конфігурації сюди не доходить, бо валить старт.
+export function container(): Container {
+  const { databasePath } = startupConfig();
   return {
-    checkHealth: () =>
-      checkHealth(
-        new SqliteHealthProbe(() => sharedDatabase(loadConfig(env).databasePath)),
-      ),
+    checkHealth: () => checkHealth(new SqliteHealthProbe(() => sharedDatabase(databasePath))),
   };
 }

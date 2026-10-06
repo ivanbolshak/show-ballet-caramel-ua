@@ -37,13 +37,19 @@ app  →  composition  →  infrastructure  →  application  →  domain
 
 Правило з переліком дозволених імпортів — `.claude/rules/clean-layers.md`, перевірка — `tests/architecture.test.ts`.
 
+## Старт процесу
+
+1. Next викликає `register()` з `src/instrumentation.ts` один раз, до першого запиту.
+2. `composition/startup.ts` → `bootstrap()` читає й перевіряє env через `infrastructure/config.ts` і зберігає конфіг.
+3. Якщо конфіг зламаний, у лог іде `[startup] …` і процес завершується з кодом 1. Next 16 сам на помилку в `register()` процес не зупиняє, тому вихід явний.
+
 ## Потік запиту (на прикладі `GET /api/health`)
 
 1. `src/app/api/health/route.ts` викликає `container().checkHealth()`.
 2. `composition` збирає `SqliteHealthProbe` над спільним з'єднанням і передає його use case `checkHealth`.
 3. `application/health/check-health.ts` питає порт `HealthProbe`, а вийняток перетворює на `db: 'down'`.
 4. `infrastructure/sqlite` виконує `SELECT 1` і перевіряє `journal_mode=wal`.
-5. Route віддає 200 або 503. Причина збою йде в лог, а не у відповідь.
+5. Route віддає 200 або 503. 503 означає лише недоступну БД, бо помилка конфігурації сюди не доходить. Причина збою йде в лог, а не у відповідь.
 
 ## Дані
 
@@ -60,7 +66,8 @@ src/
   domain/
   application/      use cases, ports/
   infrastructure/   config.ts, sqlite/
-  composition/      container.ts
+  composition/      startup.ts (bootstrap), container.ts
+  instrumentation.ts  хук старту Next → bootstrapOrExit()
 migrations/         dbmate
 tests/              application/, infrastructure/, app/, architecture.test.ts
 docker/             entrypoint.sh

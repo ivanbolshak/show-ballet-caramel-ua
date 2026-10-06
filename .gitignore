@@ -15,3 +15,4 @@ data/
 coverage/
 *.tsbuildinfo
 .env.r2-drill
+next-env.d.ts

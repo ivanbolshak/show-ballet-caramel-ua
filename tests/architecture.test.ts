@@ -31,8 +31,13 @@ function walk(dir: string): string[] {
   });
 }
 
+// Файли-конвенції Next у корені src/ (instrumentation.ts) — частина шару app.
+const rootAppFiles = new Set(['instrumentation.ts']);
+
 function layerOf(absPath: string): Layer | undefined {
-  const top = relative(SRC, absPath).split(sep)[0];
+  const rel = relative(SRC, absPath);
+  if (rootAppFiles.has(rel)) return 'app';
+  const top = rel.split(sep)[0];
   return top && top in allowedLayers ? (top as Layer) : undefined;
 }
 
