@@ -13,6 +13,9 @@ services:
         required: false
     environment:
       DATABASE_URL: sqlite:/data/caramel.db
+      # Лише на перший деплой: ALLOW_EMPTY_DB=1 docker compose up -d. За замовчуванням 0,
+      # тобто без БД на volume і без репліки контейнер відмовляється стартувати.
+      ALLOW_EMPTY_DB: ${ALLOW_EMPTY_DB:-0}
     volumes:
       - caramel-data:/data
     stop_grace_period: 30s

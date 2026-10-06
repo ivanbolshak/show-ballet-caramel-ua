@@ -32,6 +32,7 @@ Docker Compose на Contabo VPS · npm · Vitest. Чому так — `docs/adr/
 - `.env.example` не редагувати з сесії: запис блокує правило `Edit(.env.*)` з user-рівня. Файл створює й змінює користувач вручну. Просто скажи, що додати.
 - Кожна нова таблиця — `STRICT`. Тест `tests/infrastructure/sqlite.test.ts` падає на нестрогій таблиці.
 - Міграції лише через dbmate (`migrations/*.sql`, `-- migrate:up` / `-- migrate:down`). Застосунок схему не створює.
+- `docker compose down -v` дозволений лише в drill під окремим ім'ям проєкту (`-p caramel-drill…`, так робить `scripts/restore-drill.sh`). У проєкті `caramel` (`make prod-local`, VPS) — лише після явного «ok, go» від користувача.
 - SQLite — один процес-записувач. Не масштабувати `app` за межі однієї репліки й не запускати два середовища з одним `LITESTREAM_PATH`.
 
 ## Відкриті рішення (не вигадувати, запитати)

@@ -39,11 +39,40 @@ case "$TARGET" in
 esac
 
 export CARAMEL_IMAGE=caramel-local IMAGE_TAG=drill
-DC=(docker compose -p caramel-drill "${FILES[@]}")
-VOLUME=caramel-drill_caramel-data
+# Drill працює лише у власних Compose-проєктах caramel-drill*. Тоді down -v фізично
+# не може зачепити volume від make prod-local (проєкт caramel).
+DRILL_PROJECT=caramel-drill
+PROD_PROJECT=caramel-drill-prod
+for p in "$DRILL_PROJECT" "$PROD_PROJECT"; do
+  case "$p" in caramel-drill*) ;; *) die "проєкт '$p' не з префіксом caramel-drill — відмовляюсь" ;; esac
+done
+DC=(docker compose -p "$DRILL_PROJECT" "${FILES[@]}")
+VOLUME="${DRILL_PROJECT}_caramel-data"
 
-cleanup() { "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1 || true; }
-trap cleanup EXIT
+# Чистий продовий файл без override. Кожна перевірка — у тимчасовій теці, що повторює
+# /srv/caramel на VPS: лише docker-compose.yml і .env поряд, тож Compose читає саме цей .env.
+# Батьківська тека створюється тут, а не у vps_dir: та викликається в $(…), тобто в підоболонці.
+VPS_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/caramel-drill-vps.XXXXXX")"
+vps_dir() {
+  local d; d="$(mktemp -d "$VPS_ROOT/vps.XXXXXX")"
+  cp docker-compose.yml "$d/"
+  printf '%s\n' "$@" > "$d/.env"
+  echo "$d"
+}
+prod_flag() {
+  docker compose -p "$PROD_PROJECT" --project-directory "$1" -f "$1/docker-compose.yml" \
+    run --rm -T --no-deps --pull never --entrypoint printenv app ALLOW_EMPTY_DB 2>/dev/null
+}
+# Крок 1b: прапорець з оболонки доходить до контейнера, а без нього в контейнері 0.
+check_1b() {
+  [ "$(ALLOW_EMPTY_DB=1 prod_flag "$1")" = "1" ] && [ "$(unset ALLOW_EMPTY_DB; prod_flag "$1")" = "0" ]
+}
+
+cleanup() {
+  "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+  docker compose -p "$PROD_PROJECT" -f docker-compose.yml down -v --remove-orphans >/dev/null 2>&1 || true
+}
+trap 'cleanup; rm -rf "$VPS_ROOT"' EXIT
 
 drop_app_volume() {
   "${DC[@]}" stop app >/dev/null
@@ -63,6 +92,15 @@ cleanup
 started=$(date +%s)
 step "1/5 перший старт з ALLOW_EMPTY_DB=1"
 ALLOW_EMPTY_DB=1 "${DC[@]}" up -d --build --wait app
+
+step "1b/5 чистий docker-compose.yml без override: ALLOW_EMPTY_DB доходить до контейнера"
+check_1b "$(vps_dir)" || die "у продовому compose: ALLOW_EMPTY_DB=1 з оболонки має дати 1, без нього — 0"
+echo "[drill] продовий compose: ALLOW_EMPTY_DB=1 → 1, не задано → 0"
+# Самоперевірка: забутий у .env на VPS ALLOW_EMPTY_DB=1 крок 1b мусить помітити.
+if check_1b "$(vps_dir 'ALLOW_EMPTY_DB=1')"; then
+  die "крок 1b не помітив ALLOW_EMPTY_DB=1, забутий у .env поряд із продовим compose"
+fi
+echo "[drill] забутий ALLOW_EMPTY_DB=1 у .env крок 1b ловить"
 
 TOKEN="drill-$(date +%s)-$RANDOM"
 sql "db.prepare(\"INSERT INTO app_meta (key, value) VALUES ('restore_drill', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value\").run('$TOKEN');"
