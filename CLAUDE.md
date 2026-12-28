@@ -11,8 +11,9 @@ Docker Compose на Contabo VPS · npm · Vitest. Чому так — `docs/adr/
 
 ## Шари і dependency rule
 
-→ `.claude/rules/clean-layers.md` (активується на `src/**`). Правило перевіряє `tests/architecture.test.ts`:
-порушення валить `make test`.
+→ `.claude/rules/clean-layers.md` (активується на `src/**`). Джерело правил у коді —
+`tests/support/architecture-rules.ts`. Його беруть `tests/architecture.test.ts` (порушення валить `make test`) і
+hook `.claude/hooks/check-layer-imports` (PreToolUse на Write|Edit, блокує порушення ще до запису).
 
 ## Команди
 

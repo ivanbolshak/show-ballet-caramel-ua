@@ -31,5 +31,7 @@ app  →  composition  →  infrastructure  →  application  →  domain
 8. `process.env` читається лише в `src/infrastructure/config.ts`, один раз на старті через `bootstrap()`. Єдиний виняток — `process.env.NEXT_RUNTIME` у `src/instrumentation.ts`: це константа, яку Next підставляє під час збірки, а не конфіг.
 9. Кожна нова таблиця в `migrations/` — `STRICT`.
 
-Правила 1–7 перевіряє `tests/architecture.test.ts`. Змінюєш правило — змінюй обидва файли разом.
+Правила 1–7 закодовані в `tests/support/architecture-rules.ts`. Їх перевіряють `tests/architecture.test.ts`
+(`make test`) і hook `.claude/hooks/check-layer-imports` (у момент Write/Edit). Змінюєш правило — змінюй цей файл
+і `tests/support/architecture-rules.ts` разом.
 Порушення цього правила — баг, навіть якщо код працює.
